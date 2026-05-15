@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Queue Comparison & Anomaly Detector</title>
+  <style>
+    :root {
+      --bg: #f3efe7;
+      --ink: #1e2433;
+      --muted: #5f687a;
+      --card: rgba(255, 252, 247, 0.94);
+      --card-strong: #fffdf9;
+      --line: rgba(30, 36, 51, 0.1);
+      --accent: #d45113;
+      --accent-soft: #f3b26c;
+      --accent-deep: #a63400;
+      --good: #1c7c54;
+      --good-soft: #76d1aa;
+      --bad: #ba2d0b;
+      --bad-soft: #eb7e5c;
+      --warn: #c47d00;
+      --shadow: 0 18px 50px rgba(56, 42, 26, 0.12);
+      --shadow-sm: 0 4px 16px rgba(56, 42, 26, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(212, 81, 19, 0.18), transparent 32%),
+        radial-gradient(circle at 80% 15%, rgba(28, 124, 84, 0.1), transparent 28%),
+        linear-gradient(180deg, #f6f1e8 0%, #efe7db 100%);
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    }
+
+    .shell {
+      width: min(1300px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 36px 0 64px;
+    }
+
+    /* ── Hero ─────────────────────────────────────────────── */
+    .hero {
+      display: grid;
+      gap: 24px;
+      grid-template-columns: 1.4fr 1fr;
+      align-items: stretch;
+      margin-bottom: 28px;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      background: var(--card);
+      backdrop-filter: blur(16px);
+      box-shadow: var(--shadow);
+      border-radius: 26px;
+      padding: 28px;
+    }
+
+    .hero-copy { position: relative; overflow: hidden; }
+    .hero-copy::after {
+      content: "";
+      position: absolute;
+      inset: auto -80px -110px auto;
+      width: 280px; height: 280px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(212,81,19,0.22), rgba(243,178,108,0.08));
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      font-size: 0.76rem;
+      color: var(--accent-deep);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; }
+
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 4rem);
+      line-height: 0.95;
+      max-width: 12ch;
+    }
+
+    .hero-text {
+      margin-top: 16px;
+      font-size: 1rem;
+      color: var(--muted);
+      max-width: 52ch;
+    }
+
+    /* ── Upload card ──────────────────────────────────────── */
+    .upload-card { display: flex; flex-direction: column; gap: 14px; }
+
+    .drop-zone {
+      border: 2px dashed rgba(212, 81, 19, 0.35);
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.82), rgba(255,248,238,0.9));
+      padding: 20px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop-zone:hover { border-color: rgba(212,81,19,0.6); }
+    .drop-zone-title { font-family: Georgia, serif; font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
+    .drop-zone-sub { font-size: 0.88rem; color: var(--muted); }
+
+    input[type="file"] { width: 100%; margin-top: 10px; font-size: 0.9rem; }
+
+    /* ── File pills ──────────────────────────────────────── */
+    .file-list { display: flex; flex-direction: column; gap: 6px; }
+    .file-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--card-strong);
+      border: 1px solid var(--line);
+      font-size: 0.88rem;
+    }
+    .file-pill-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+    .file-pill-remove {
+      flex-shrink: 0;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.8rem;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      box-shadow: none;
+      transition: background 0.15s;
+    }
+    .file-pill-remove:hover { background: var(--bad); color: #fff; }
+
+    /* ── Buttons ─────────────────────────────────────────── */
+    .btn {
+      border: 0;
+      border-radius: 14px;
+      padding: 13px 18px;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #fff7f2;
+      background: linear-gradient(135deg, var(--accent) 0%, #ee7a2f 100%);
+      cursor: pointer;
+      transition: transform 160ms, box-shadow 160ms;
+      box-shadow: 0 10px 24px rgba(212,81,19,0.28);
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(212,81,19,0.32); }
+    .btn:disabled { opacity: 0.6; cursor: wait; transform: none; }
+
+    .status { font-size: 0.9rem; color: var(--muted); }
+
+    /* ── Dashboard ───────────────────────────────────────── */
+    .hidden { display: none !important; }
+
+    .section { margin-top: 32px; }
+
+    .section-title {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .section-title h2 { font-size: 1.6rem; }
+    .section-title .subtitle { font-size: 0.92rem; color: var(--muted); }
+
+    /* ── Anomaly Banner ──────────────────────────────────── */
+    .anomaly-banner {
+      border-radius: 18px;
+      padding: 20px 24px;
+      border: 1.5px solid rgba(186, 45, 11, 0.3);
+      background: linear-gradient(135deg, rgba(186,45,11,0.06), rgba(235,126,92,0.06));
+      margin-bottom: 24px;
+    }
+    .anomaly-banner h3 { font-size: 1rem; color: var(--bad); margin-bottom: 10px; }
+    .anomaly-items { display: flex; flex-wrap: wrap; gap: 8px; }
+    .anomaly-tag {
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: rgba(186,45,11,0.1);
+      color: var(--bad);
+      border: 1px solid rgba(186,45,11,0.2);
+    }
+
+    /* ── KPI Comparison Row ──────────────────────────────── */
+    .kpi-row {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(5, minmax(0,1fr));
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: var(--card-strong);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-card h3 { font-size: 0.85rem; color: var(--muted); font-family: "Trebuchet MS", sans-serif; margin-bottom: 10px; }
+    .kpi-value { font-family: Georgia, serif; font-size: clamp(1.4rem,2.5vw,2rem); line-height: 1; }
+    .kpi-note { margin-top: 6px; font-size: 0.82rem; color: var(--muted); }
+    .kpi-anomaly .kpi-value { color: var(--bad); }
+    .kpi-anomaly { border-color: rgba(186,45,11,0.3); background: rgba(186,45,11,0.04); }
+
+    /* ── Trend Charts Grid ───────────────────────────────── */
+    .charts-2col {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      margin-bottom: 20px;
+    }
+
+    .chart-panel {
+      border-radius: 20px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      box-shadow: var(--shadow-sm);
+    }
+    .chart-panel-header { margin-bottom: 16px; }
+    .chart-panel-header .eyebrow { margin-bottom: 4px; }
+    .chart-panel-header h3 { font-size: 1.1rem; }
+    .chart-canvas-wrap { position: relative; height: 200px; }
+
+    /* ── Agent comparison table ──────────────────────────── */
+    .agent-section { margin-top: 20px; }
+
+    .table-wrap { overflow-x: auto; margin-top: 14px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    thead th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      border-bottom: 1.5px solid var(--line);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: middle;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: rgba(212,81,19,0.04); }
+    td.anomaly-cell { color: var(--bad); font-weight: 700; }
+    td.good-cell { color: var(--good); font-weight: 600; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+    .badge-bad { background: rgba(186,45,11,0.12); color: var(--bad); }
+    .badge-good { background: rgba(28,124,84,0.12); color: var(--good); }
+    .badge-warn { background: rgba(196,125,0,0.12); color: var(--warn); }
+
+    /* ── Per-period accordion ────────────────────────────── */
+    .period-list { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+
+    .period-item {
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .period-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 20px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .period-header:hover { background: rgba(212,81,19,0.03); }
+
+    .period-title-group { flex: 1; min-width: 0; }
+    .period-title-group h3 { font-size: 1rem; margin-bottom: 3px; }
+    .period-title-group .sub { font-size: 0.82rem; color: var(--muted); }
+
+    .period-kpis { display: flex; gap: 20px; flex-wrap: wrap; }
+    .period-kpi { text-align: right; }
+    .period-kpi .pk-label { font-size: 0.75rem; color: var(--muted); }
+    .period-kpi .pk-value { font-size: 0.95rem; font-weight: 700; }
+
+    .chevron {
+      font-size: 1rem;
+      color: var(--muted);
+      transition: transform 0.2s;
+      flex-shrink: 0;
+    }
+    .period-item.open .chevron { transform: rotate(180deg); }
+
+    .period-body { display: none; padding: 0 20px 20px; }
+    .period-item.open .period-body { display: block; }
+
+    .mini-charts {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(3, minmax(0,1fr));
+      margin-top: 12px;
+    }
+
+    /* ── Mini bar charts ─────────────────────────────────── */
+    .mini-chart-title { font-size: 0.8rem; color: var(--muted); margin-bottom: 8px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
+    .bar-row { display: grid; grid-template-columns: 1.4fr 2.5fr auto; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 0.82rem; }
+    .bar-track { height: 10px; border-radius: 999px; background: rgba(30,36,51,0.07); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: inherit; background: linear-gradient(135deg, var(--accent), var(--accent-soft)); }
+    .bar-fill.good { background: linear-gradient(135deg, var(--good), var(--good-soft)); }
+    .bar-fill.bad { background: linear-gradient(135deg, var(--bad), var(--bad-soft)); }
+
+    /* ── Responsive ──────────────────────────────────────── */
+    @media (max-width: 1100px) {
+      .hero { grid-template-columns: 1fr; }
+      .kpi-row { grid-template-columns: repeat(3, 1fr); }
+      .charts-2col { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .shell { width: calc(100% - 20px); padding-top: 20px; }
+      .kpi-row { grid-template-columns: repeat(2, 1fr); }
+      .mini-charts { grid-template-columns: 1fr; }
+      .period-kpis { display: none; }
+    }
+
+    /* ── Export Toolbar ──────────────────────────────────── */
+    .export-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 22px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      margin-bottom: 28px;
+      box-shadow: var(--shadow-sm);
+      flex-wrap: wrap;
+    }
+    .export-label {
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-right: 4px;
+      flex-shrink: 0;
+    }
+    .btn-export {
+      padding: 9px 18px;
+      font-size: 0.88rem;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-export:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,0.2); }
+    .btn-excel { background: linear-gradient(135deg, #1d6f42 0%, #2e9e5f 100%); }
+    .btn-word  { background: linear-gradient(135deg, #185abd 0%, #2b7cd3 100%); }
+    .btn-pdf   { background: linear-gradient(135deg, #b22222 0%, #e04040 100%); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .export-spinner {
+      display: inline-block;
+      width: 12px; height: 12px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Hero / Upload -->
+  <header class="hero">
+    <div class="card hero-copy">
+      <p class="eyebrow">Board Reporting Dashboard</p>
+      <h1>Queue Comparison & Anomaly Detector</h1>
+      <p class="hero-text">
+        Upload multiple AGENT QUEUE Excel reports (.xls or .xlsx) to see period-over-period
+        trends, side-by-side KPI comparisons, and automatic anomaly flagging for metrics
+        that deviate significantly from the norm.
+      </p>
+    </div>
+
+    <div class="card upload-card">
+      <div class="drop-zone">
+        <div class="drop-zone-title">Choose Excel Reports</div>
+        <div class="drop-zone-sub">Supports .xls and .xlsx — select multiple files at once or add them one by one.</div>
+        <input id="file-input" type="file" accept=".xls,.xlsx" multiple>
+      </div>
+
+      <div id="file-list" class="file-list"></div>
+
+      <button id="analyze-btn" class="btn" disabled>Generate Comparison</button>
+      <p id="status" class="status">No files added yet.</p>
+    </div>
+  </header>
+
+  <!-- Comparison Dashboard -->
+  <main id="dashboard" class="hidden">
+
+    <!-- Export Toolbar -->
+    <div class="export-toolbar">
+      <span class="export-label">📤 Export Report</span>
+      <button id="btn-excel" class="btn btn-export btn-excel" onclick="exportExcel()">
+        📊 Excel
+      </button>
+      <button id="btn-word" class="btn btn-export btn-word" onclick="exportWord()">
+        📄 Word
+      </button>
+      <button id="btn-pdf" class="btn btn-export btn-pdf" onclick="exportPDF()">
+        📑 PDF
+      </button>
+    </div>
+
+    <!-- Anomaly Banner -->
+    <div id="anomaly-banner" class="anomaly-banner hidden">
+      <h3>⚠ Anomalies Detected</h3>
+      <div id="anomaly-items" class="anomaly-items"></div>
+    </div>
+
+    <!-- Overall KPI Summary (aggregated / latest) -->
+    <section class="section">
+      <div class="section-title">
+        <h2>Cross-Period Overview</h2>
+        <span class="subtitle" id="period-range-label"></span>
+      </div>
+      <div id="kpi-row" class="kpi-row"></div>
+    </section>
+
+    <!-- Trend Charts -->
+    <section class="section">
+      <div class="section-title">
+        <h2>Trend Analysis</h2>
+        <span class="subtitle">Period-over-period movement — anomalous points are highlighted</span>
+      </div>
+      <div class="charts-2col">
+        <div class="chart-panel">
+          <div class="chart-panel-header">
+            <p class="eyebrow">Average Hold Time</p>
+            <h3>Waiting Time Trend (seconds)</h3>
+          </div>
+          <div class="chart-canvas-wrap"><canvas id="chart-wait"></canvas></div>
+        </div>
+        <div class="chart-panel">
+          <div class="chart-panel-header">
+            <p class="eyebrow">Turnaround</p>
+            <h3>Avg Turnaround Trend (seconds)</h3>
+          </div>
+          <div class="chart-canvas-wrap"><canvas id="chart-turnaround"></canvas></div>
+        </div>
+        <div class="chart-panel">
+          <div class="chart-panel-header">
+            <p class="eyebrow">Call Outcomes</p>
+            <h3>Abandonment Rate Trend (%)</h3>
+          </div>
+          <div class="chart-canvas-wrap"><canvas id="chart-abandon"></canvas></div>
+        </div>
+        <div class="chart-panel">
+          <div class="chart-panel-header">
+            <p class="eyebrow">Service Level</p>
+            <h3>Answered Within SLA (%)</h3>
+          </div>
+          <div class="chart-canvas-wrap"><canvas id="chart-sla"></canvas></div>
+        </div>
+      </div>
+
+      <div class="chart-panel">
+        <div class="chart-panel-header">
+          <p class="eyebrow">Volume</p>
+          <h3>Total Calls per Period</h3>
+        </div>
+        <div class="chart-canvas-wrap" style="height:160px"><canvas id="chart-calls"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Comparison Table -->
+    <section class="section">
+      <div class="section-title">
+        <h2>Period Comparison Table</h2>
+        <span class="subtitle">Red = anomaly (&gt;1.5σ from mean) · Green = best period</span>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div class="table-wrap">
+          <table id="comparison-table">
+            <thead><tr id="table-head"></tr></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Per-Period Breakdown -->
+    <section class="section">
+      <div class="section-title">
+        <h2>Per-Period Breakdown</h2>
+        <span class="subtitle">Click any period to expand agent-level details</span>
+      </div>
+      <div id="period-list" class="period-list"></div>
+    </section>
+
+  </main>
+</div>
+
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let files = []; // array of File objects
+let results = []; // parsed report objects
+let charts = {}; // Chart.js instances
+
+// ── DOM refs ─────────────────────────────────────────────────────────────────
+const fileInput    = document.getElementById('file-input');
+const fileListEl   = document.getElementById('file-list');
+const analyzeBtn   = document.getElementById('analyze-btn');
+const statusEl     = document.getElementById('status');
+const dashboardEl  = document.getElementById('dashboard');
+const anomalyBannerEl = document.getElementById('anomaly-banner');
+const anomalyItemsEl  = document.getElementById('anomaly-items');
+const kpiRowEl     = document.getElementById('kpi-row');
+const periodListEl = document.getElementById('period-list');
+const tableHead    = document.getElementById('table-head');
+const tableBody    = document.getElementById('table-body');
+const periodRangeLabel = document.getElementById('period-range-label');
+
+// ── File handling ─────────────────────────────────────────────────────────────
+fileInput.addEventListener('change', () => {
+  const incoming = Array.from(fileInput.files);
+  incoming.forEach(f => {
+    if (!files.find(e => e.name === f.name)) files.push(f);
+  });
+  fileInput.value = '';
+  renderFileList();
+});
+
+function renderFileList() {
+  fileListEl.innerHTML = '';
+  files.forEach((f, i) => {
+    const pill = document.createElement('div');
+    pill.className = 'file-pill';
+    pill.innerHTML = `
+      <span class="file-pill-name" title="${f.name}">${f.name}</span>
+      <button class="file-pill-remove" title="Remove" data-i="${i}">✕</button>
+    `;
+    fileListEl.appendChild(pill);
+  });
+  fileListEl.querySelectorAll('.file-pill-remove').forEach(btn => {
+    btn.addEventListener('click', () => {
+      files.splice(Number(btn.dataset.i), 1);
+      renderFileList();
+    });
+  });
+  analyzeBtn.disabled = files.length < 1;
+  statusEl.textContent = files.length === 0 ? 'No files added yet.' : `${files.length} file(s) ready.`;
+}
+
+// ── Parsing helpers ───────────────────────────────────────────────────────────
+function toNumber(v) {
+  const c = String(v || '').replace(/,/g, '').trim();
+  if (!c) return null;
+  const n = Number(c);
+  return isFinite(n) ? n : null;
+}
+
+function toSeconds(v) {
+  const t = String(v || '').trim();
+  if (!t) return null;
+  const sm = t.match(/^(\d+(?:\.\d+)?)\s*Seconds?$/i);
+  if (sm) return Number(sm[1]);
+  const tm = t.match(/^(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$/);
+  if (tm) return Number(tm[1])*3600 + Number(tm[2])*60 + Number(tm[3]);
+  const n = Number(t);
+  return isFinite(n) ? n : null;
+}
+
+function formatSeconds(s) {
+  const total = Number(s || 0);
+  const m = Math.floor(total / 60);
+  const sec = (total - m * 60).toFixed(0);
+  return `${m}m ${sec}s`;
+}
+
+function formatNum(v) {
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v || 0);
+}
+
+function formatPct(v) {
+  return `${Number(v || 0).toFixed(1)}%`;
+}
+
+function getRows(wb, name) {
+  const sheet = wb.Sheets[name];
+  const matrix = XLSX.utils.sheet_to_json(sheet, { header:1, raw:false, defval:'' });
+  return matrix.map((row, i) => ({ row: i+1, A: String(row[0]||'').trim(), B: String(row[1]||'').trim() }));
+}
+
+function summaryMap(rows) {
+  const m = {};
+  rows.forEach(r => { if (r.A && r.B) m[r.A] = r.B; });
+  return m;
+}
+
+function sectionData(rows, title) {
+  const si = rows.findIndex(r => r.A === title && !r.B);
+  if (si < 0) return [];
+  const items = [];
+  for (let i = si+2; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r.A && !r.B) break;
+    if (r.A && !r.B) break;
+    items.push({ label: r.A, value: toNumber(r.B), raw: r.B });
+  }
+  return items;
+}
+
+function topItems(arr, n=10) {
+  return [...arr].sort((a,b) => (b.value||0)-(a.value||0)).slice(0,n);
+}
+
+async function parseFile(file) {
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const gName = wb.SheetNames.find(n => n.toLowerCase().includes('general'));
+  const dName = wb.SheetNames.find(n => n.toLowerCase().includes('detail'));
+  if (!gName || !dName) throw new Error(`${file.name}: Missing General or Detail sheet.`);
+
+  const gRows = getRows(wb, gName);
+  const dRows = getRows(wb, dName);
+  const sm    = summaryMap(gRows);
+
+  const periodRow = gRows.find(r => r.A.startsWith('Since '));
+  const periodText = periodRow ? periodRow.A : file.name;
+  const pm = periodText.match(/^Since\s+(.+?)\s+Until\s+(.+)$/);
+
+  const totalCalls      = toNumber(sm['Total Calls']);
+  const answeredCalls   = toNumber(sm['Answered Calls']);
+  const redirectedCalls = toNumber(sm['Redirected Calls']);
+  const abandonedCalls  = toNumber(sm['Abandon Calls']);
+  const avgWaitSec      = toSeconds(sm['Avg Hold Time']);
+  const avgHandlingSec  = toSeconds(sm['Average Handling Time']);
+  const avgTurnSec      = (avgWaitSec||0) + (avgHandlingSec||0);
+
+  const answeredByQueue   = sectionData(dRows, 'Answered Calls by Queue');
+  const unansweredByQueue = sectionData(dRows, 'Unanswered Calls by Queue');
+  const serviceLvl        = sectionData(dRows, 'Service Level');
+  const abandonedByQueue  = []; // No abandoned by queue section in this report format
+
+  const within180   = serviceLvl.find(i => i.label === 'Within 180 Seconds')?.value||0;
+  const withinSla   = within180; // Assuming 180 seconds is the SLA threshold
+  const outsideSla  = serviceLvl.find(i => i.label === 'Over 450 Seconds')?.value||0;
+  const over450     = outsideSla;
+
+  // Parse period start date for sorting
+  let sortDate = new Date(0);
+  if (pm) {
+    const d = new Date(pm[1]);
+    if (!isNaN(d)) sortDate = d;
+  }
+
+  return {
+    sourceFile: file.name,
+    periodText,
+    periodStart: pm ? pm[1] : '',
+    periodEnd:   pm ? pm[2] : '',
+    sortDate,
+    label: pm ? pm[1].substring(0,10) : file.name.replace(/\.(xls|xlsx)$/i,''),
+    summary: {
+      totalCalls, answeredCalls, redirectedCalls, abandonedCalls,
+      avgWaitSec, avgHandlingSec, avgTurnSec,
+      avgWaitDisplay: formatSeconds(avgWaitSec),
+      avgTurnDisplay: formatSeconds(avgTurnSec),
+    },
+    rates: {
+      answerRate:     totalCalls ? ((answeredCalls+redirectedCalls)/totalCalls*100) : 0,
+      abandonRate:    totalCalls ? (abandonedCalls/totalCalls*100) : 0,
+      withinSla:      answeredCalls ? (withinSla/answeredCalls*100) : 0,
+      outsideSla:     answeredCalls ? (outsideSla/answeredCalls*100) : 0,
+      over450Pct:     answeredCalls ? (over450/answeredCalls*100) : 0,
+    },
+    charts: {
+      answeredByQueue,
+      unansweredByQueue,
+      serviceLvl,
+      topAbandoned: topItems(abandonedByQueue, 10),
+    }
+  };
+}
+
+// ── Statistics helpers ────────────────────────────────────────────────────────
+function mean(arr) { return arr.reduce((a,b) => a+b, 0) / arr.length; }
+function stddev(arr) {
+  const m = mean(arr);
+  return Math.sqrt(arr.reduce((a,b) => a + (b-m)**2, 0) / arr.length);
+}
+function zScore(v, m, s) { return s === 0 ? 0 : Math.abs((v - m) / s); }
+
+function detectAnomalies(data) {
+  const metrics = [
+    { key: 'avgWait',   extract: d => d.summary.avgWaitSec||0,         label: 'Avg Wait Time',     dir: 'high' },
+    { key: 'avgTurn',   extract: d => d.summary.avgTurnSec||0,         label: 'Avg Turnaround',    dir: 'high' },
+    { key: 'abandon',   extract: d => d.rates.abandonRate||0,           label: 'Abandonment Rate',  dir: 'high' },
+    { key: 'withinSla', extract: d => d.rates.withinSla||0,             label: 'Within SLA',        dir: 'low'  },
+    { key: 'calls',     extract: d => d.summary.totalCalls||0,          label: 'Total Calls',       dir: 'both' },
+  ];
+
+  const anomalyMap = {}; // period index -> set of metric keys
+  const metricStats = {};
+
+  metrics.forEach(m => {
+    const vals = data.map(m.extract);
+    const mu = mean(vals);
+    const sigma = stddev(vals);
+    metricStats[m.key] = { mu, sigma };
+    data.forEach((d, i) => {
+      const z = zScore(m.extract(d), mu, sigma);
+      if (z > 1.5) {
+        if (!anomalyMap[i]) anomalyMap[i] = [];
+        anomalyMap[i].push({ metric: m.key, label: m.label, z });
+      }
+    });
+  });
+
+  return { anomalyMap, metricStats };
+}
+
+// ── Chart colors ──────────────────────────────────────────────────────────────
+const PALETTE = [
+  '#d45113', '#1c7c54', '#3b6bba', '#9b3ab5', '#c47d00',
+  '#0e7c7b', '#ba2d0b', '#2a5f8f', '#6d4c41', '#4a6741'
+];
+
+function makePointColors(vals, mu, sigma, goodColor, anomalyColor) {
+  return vals.map(v => {
+    const z = sigma === 0 ? 0 : Math.abs((v - mu) / sigma);
+    return z > 1.5 ? anomalyColor : goodColor;
+  });
+}
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+/** Per-series peak: larger point + accent (ties highlighted). Keeps per-point colors when already an array. */
+function applyLinePeakHighlight(dataset, peakColor = '#c62828') {
+  const raw = Array.isArray(dataset.data) ? dataset.data.map(v => Number(v)) : [];
+  if (!raw.length) return { ...dataset };
+  const maxVal = Math.max(...raw);
+  const baseR = dataset.pointRadius ?? 4;
+  const peakR = Math.max(baseR + 4, 9);
+  const border = dataset.borderColor || PALETTE[0];
+  const existingBg = dataset.pointBackgroundColor;
+  const pointRadius = raw.map(v => (v === maxVal ? peakR : baseR));
+  const pointBackgroundColor = raw.map((v, i) => {
+    if (v === maxVal) return peakColor;
+    if (Array.isArray(existingBg)) return existingBg[i] ?? existingBg[0];
+    return existingBg ?? border;
+  });
+  const pointBorderColor = raw.map(v => (v === maxVal ? '#ffffff' : border));
+  const pointBorderWidth = raw.map(v => (v === maxVal ? 2 : 0));
+  const pointHoverRadius = raw.map(v => (v === maxVal ? peakR + 2 : baseR + 1));
+  return {
+    ...dataset,
+    pointRadius,
+    pointBackgroundColor,
+    pointBorderColor,
+    pointBorderWidth,
+    pointHoverRadius,
+  };
+}
+
+function buildLineChart(canvasId, labels, datasets, opts={}) {
+  destroyChart(canvasId);
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  const highlightPeak = opts.highlightPeak !== false;
+  const processed = highlightPeak
+    ? datasets.map(ds => applyLinePeakHighlight(ds, opts.peakColor))
+    : datasets.map(ds => ({ ...ds }));
+  charts[canvasId] = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets: processed },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: datasets.length > 1,
+          labels: { boxWidth: 12, font: { size: 11 } }
+        },
+        tooltip: { mode: 'index', intersect: false }
+      },
+      scales: {
+        x: { ticks: { font: { size: 10 }, maxRotation: 35 }, grid: { color: 'rgba(30,36,51,0.06)' } },
+        y: { ticks: { font: { size: 10 } }, grid: { color: 'rgba(30,36,51,0.06)' }, ...opts.yScale },
+      }
+    }
+  });
+}
+
+// ── Render dashboard ──────────────────────────────────────────────────────────
+function renderDashboard(data) {
+  const sorted = [...data].sort((a,b) => a.sortDate - b.sortDate);
+  const labels = sorted.map(d => d.label);
+  const { anomalyMap, metricStats } = detectAnomalies(sorted);
+
+  // Period range label
+  if (sorted.length > 1) {
+    periodRangeLabel.textContent = `${sorted[0].periodStart || sorted[0].sourceFile} → ${sorted[sorted.length-1].periodEnd || sorted[sorted.length-1].sourceFile}`;
+  }
+
+  // ── Anomaly Banner
+  const allAnomalies = Object.entries(anomalyMap).flatMap(([i, items]) =>
+    items.map(item => `${sorted[i].label}: ${item.label}`)
+  );
+  if (allAnomalies.length > 0) {
+    anomalyBannerEl.classList.remove('hidden');
+    anomalyItemsEl.innerHTML = allAnomalies.map(t => `<span class="anomaly-tag">${t}</span>`).join('');
+  } else {
+    anomalyBannerEl.classList.add('hidden');
+  }
+
+  // ── KPI Row (aggregated stats)
+  const waitVals    = sorted.map(d => d.summary.avgWaitSec||0);
+  const turnVals    = sorted.map(d => d.summary.avgTurnSec||0);
+  const abandonVals = sorted.map(d => d.rates.abandonRate||0);
+  const slaVals     = sorted.map(d => d.rates.withinSla||0);
+  const callVals    = sorted.map(d => d.summary.totalCalls||0);
+
+  const avgWait   = mean(waitVals);
+  const avgTurn   = mean(turnVals);
+  const avgAban   = mean(abandonVals);
+  const avgSla    = mean(slaVals);
+  const totalCalls = callVals.reduce((a,b)=>a+b,0);
+
+  // Detect if overall averages are anomalous (show worst period)
+  const worstWait   = sorted.reduce((a,b) => b.summary.avgWaitSec > a.summary.avgWaitSec ? b : a);
+  const worstAban   = sorted.reduce((a,b) => b.rates.abandonRate > a.rates.abandonRate ? b : a);
+  const bestSla     = sorted.reduce((a,b) => b.rates.withinSla > a.rates.withinSla ? b : a);
+
+  const kpiDefs = [
+    { label: 'Avg Wait Time (mean)', value: formatSeconds(avgWait), note: `Worst: ${worstWait.label}` },
+    { label: 'Avg Turnaround (mean)', value: formatSeconds(avgTurn), note: 'Wait + call duration' },
+    { label: 'Avg Abandonment Rate', value: formatPct(avgAban), note: `Worst: ${worstAban.label}`, isAnom: avgAban > 15 },
+    { label: 'Avg Within SLA', value: formatPct(avgSla), note: `Best: ${bestSla.label}`, isAnom: avgSla < 70 },
+    { label: 'Total Calls (all periods)', value: formatNum(totalCalls), note: `${sorted.length} periods` },
+  ];
+
+  kpiRowEl.innerHTML = kpiDefs.map(k => `
+    <div class="kpi-card ${k.isAnom ? 'kpi-anomaly' : ''}">
+      <h3>${k.label}</h3>
+      <div class="kpi-value">${k.value}</div>
+      <div class="kpi-note">${k.note}</div>
+    </div>
+  `).join('');
+
+  // ── Trend Charts
+  const waitPtColors    = makePointColors(waitVals,    metricStats.avgWait.mu,   metricStats.avgWait.sigma,   'rgba(212,81,19,0.9)',    'rgba(186,45,11,0.9)');
+  const turnPtColors    = makePointColors(turnVals,    metricStats.avgTurn.mu,   metricStats.avgTurn.sigma,   'rgba(59,107,186,0.9)',   'rgba(186,45,11,0.9)');
+  const abanPtColors    = makePointColors(abandonVals, metricStats.abandon.mu,   metricStats.abandon.sigma,   'rgba(196,125,0,0.9)',    'rgba(186,45,11,0.9)');
+  const slaPtColors     = makePointColors(slaVals,     metricStats.withinSla.mu, metricStats.withinSla.sigma, 'rgba(28,124,84,0.9)',    'rgba(186,45,11,0.9)');
+  const callPtColors    = makePointColors(callVals,    metricStats.calls.mu,     metricStats.calls.sigma,     'rgba(59,107,186,0.7)',   'rgba(186,45,11,0.8)');
+
+  buildLineChart('chart-wait', labels, [{
+    label: 'Avg Wait (sec)',
+    data: waitVals,
+    borderColor: 'rgba(212,81,19,0.8)',
+    backgroundColor: 'rgba(212,81,19,0.1)',
+    pointBackgroundColor: waitPtColors,
+    pointRadius: 6,
+    tension: 0.3,
+    fill: true,
+  }]);
+
+  buildLineChart('chart-turnaround', labels, [{
+    label: 'Avg Turnaround (sec)',
+    data: turnVals,
+    borderColor: 'rgba(59,107,186,0.8)',
+    backgroundColor: 'rgba(59,107,186,0.08)',
+    pointBackgroundColor: turnPtColors,
+    pointRadius: 6,
+    tension: 0.3,
+    fill: true,
+  }]);
+
+  buildLineChart('chart-abandon', labels, [{
+    label: 'Abandonment %',
+    data: abandonVals.map(v => +v.toFixed(2)),
+    borderColor: 'rgba(196,125,0,0.85)',
+    backgroundColor: 'rgba(196,125,0,0.08)',
+    pointBackgroundColor: abanPtColors,
+    pointRadius: 6,
+    tension: 0.3,
+    fill: true,
+  }], { yScale: { suggestedMax: 100 } });
+
+  buildLineChart('chart-sla', labels, [{
+    label: 'Within SLA %',
+    data: slaVals.map(v => +v.toFixed(2)),
+    borderColor: 'rgba(28,124,84,0.85)',
+    backgroundColor: 'rgba(28,124,84,0.08)',
+    pointBackgroundColor: slaPtColors,
+    pointRadius: 6,
+    tension: 0.3,
+    fill: true,
+  }], { yScale: { suggestedMin: 0, suggestedMax: 100 } });
+
+  buildLineChart('chart-calls', labels, [{
+    label: 'Total Calls',
+    data: callVals,
+    borderColor: 'rgba(59,107,186,0.85)',
+    backgroundColor: 'rgba(59,107,186,0.08)',
+    pointBackgroundColor: callPtColors,
+    pointRadius: 6,
+    tension: 0.3,
+    fill: true,
+  }], { yScale: { beginAtZero: true } });
+
+  // ── Comparison Table
+  const metrics = [
+    { label: 'Avg Wait Time',     fmt: d => formatSeconds(d.summary.avgWaitSec),          raw: d => d.summary.avgWaitSec||0,       dir: 'high' },
+    { label: 'Avg Turnaround',    fmt: d => formatSeconds(d.summary.avgTurnSec),           raw: d => d.summary.avgTurnSec||0,       dir: 'high' },
+    { label: 'Total Calls',       fmt: d => formatNum(d.summary.totalCalls),               raw: d => d.summary.totalCalls||0,       dir: 'none' },
+    { label: 'Answer Rate',       fmt: d => formatPct(d.rates.answerRate),                 raw: d => d.rates.answerRate||0,         dir: 'low'  },
+    { label: 'Abandon Rate',      fmt: d => formatPct(d.rates.abandonRate),                raw: d => d.rates.abandonRate||0,        dir: 'high' },
+    { label: 'Within SLA %',      fmt: d => formatPct(d.rates.withinSla),                  raw: d => d.rates.withinSla||0,          dir: 'low'  },
+    { label: 'Over 450s %',       fmt: d => formatPct(d.rates.over450Pct),                 raw: d => d.rates.over450Pct||0,         dir: 'high' },
+  ];
+
+  tableHead.innerHTML = '<th>Metric</th>' + sorted.map(d => `<th>${d.label}</th>`).join('');
+
+  tableBody.innerHTML = metrics.map(m => {
+    const vals = sorted.map(m.raw);
+    const mu = mean(vals), sigma = stddev(vals);
+    const bestIdx = m.dir === 'high' ? vals.indexOf(Math.min(...vals))
+                  : m.dir === 'low'  ? vals.indexOf(Math.max(...vals))
+                  : -1;
+    const cells = sorted.map((d, i) => {
+      const z = zScore(m.raw(d), mu, sigma);
+      let cls = '';
+      if (z > 1.5 && m.dir !== 'none') cls = 'anomaly-cell';
+      else if (i === bestIdx)          cls = 'good-cell';
+      return `<td class="${cls}">${m.fmt(d)}</td>`;
+    });
+    return `<tr><td><strong>${m.label}</strong></td>${cells.join('')}</tr>`;
+  }).join('');
+
+  // ── Per-period breakdown
+  periodListEl.innerHTML = '';
+  sorted.forEach((d, i) => {
+    const item = document.createElement('div');
+    item.className = 'period-item';
+    const anomCount = (anomalyMap[i]||[]).length;
+
+    item.innerHTML = `
+      <div class="period-header">
+        <div class="period-title-group">
+          <h3>${d.periodText || d.sourceFile}
+            ${anomCount > 0 ? `<span class="badge badge-bad" style="margin-left:8px">⚠ ${anomCount} anomal${anomCount>1?'ies':'y'}</span>` : '<span class="badge badge-good" style="margin-left:8px">✓ Normal</span>'}
+          </h3>
+          <div class="sub">${d.sourceFile}</div>
+        </div>
+        <div class="period-kpis">
+          <div class="period-kpi">
+            <div class="pk-label">Wait</div>
+            <div class="pk-value">${d.summary.avgWaitDisplay}</div>
+          </div>
+          <div class="period-kpi">
+            <div class="pk-label">Abandon</div>
+            <div class="pk-value">${formatPct(d.rates.abandonRate)}</div>
+          </div>
+          <div class="period-kpi">
+            <div class="pk-label">SLA</div>
+            <div class="pk-value">${formatPct(d.rates.withinSla)}</div>
+          </div>
+          <div class="period-kpi">
+            <div class="pk-label">Calls</div>
+            <div class="pk-value">${formatNum(d.summary.totalCalls)}</div>
+          </div>
+        </div>
+        <span class="chevron">▼</span>
+      </div>
+      <div class="period-body">
+        ${anomCount > 0 ? `<p style="color:var(--bad);font-size:0.88rem;margin-bottom:12px">
+          Anomalies: ${(anomalyMap[i]||[]).map(a => a.label).join(', ')}
+        </p>` : ''}
+        <div class="mini-charts">
+          ${miniBarChart('Queue Distribution', d.charts.answeredByQueue, 'good')}
+          ${miniBarChart('Unanswered by Queue', d.charts.unansweredByQueue, 'bad')}
+          ${miniBarChart('Service Level', d.charts.serviceLvl, 'split')}
+        </div>
+      </div>
+    `;
+
+    item.querySelector('.period-header').addEventListener('click', () => {
+      item.classList.toggle('open');
+    });
+
+    periodListEl.appendChild(item);
+  });
+
+  dashboardEl.classList.remove('hidden');
+}
+
+function miniBarChart(title, items, variant) {
+  if (!items || !items.length) return `<div><div class="mini-chart-title">${title}</div><p style="font-size:0.82rem;color:var(--muted)">No data</p></div>`;
+  const max = Math.max(...items.map(i => i.value||0), 1);
+  const rows = items.map(item => {
+    const pct = ((item.value||0)/max*100).toFixed(1);
+    const cls = variant === 'split'
+      ? (item.label.toLowerCase().includes('abandon') ? 'bad' : 'good')
+      : variant;
+    return `<div class="bar-row">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.label}</span>
+      <div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>
+      <span>${formatNum(item.value)}</span>
+    </div>`;
+  });
+  return `<div><div class="mini-chart-title">${title}</div>${rows.join('')}</div>`;
+}
+
+// ── Analyze button ────────────────────────────────────────────────────────────
+analyzeBtn.addEventListener('click', async () => {
+  if (files.length === 0) return;
+  analyzeBtn.disabled = true;
+  setStatus('Parsing files…');
+  results = [];
+
+  const errors = [];
+  for (const f of files) {
+    try {
+      const r = await parseFile(f);
+      results.push(r);
+      setStatus(`Parsed ${results.length}/${files.length}: ${f.name}`);
+    } catch (e) {
+      errors.push(e.message || `Failed: ${f.name}`);
+    }
+  }
+
+  if (errors.length) {
+    setStatus('Some files failed: ' + errors.join(' | '), true);
+  }
+
+  if (results.length >= 1) {
+    renderDashboard(results);
+    setStatus(`Dashboard generated from ${results.length} file(s).${errors.length ? ` (${errors.length} skipped)` : ''}`);
+  } else {
+    setStatus('No valid files could be parsed.', true);
+  }
+
+  analyzeBtn.disabled = false;
+});
+
+function setStatus(msg, isError=false) {
+  statusEl.textContent = msg;
+  statusEl.style.color = isError ? 'var(--bad)' : 'var(--muted)';
+}
+
+// ── Export helpers ────────────────────────────────────────────────────────────
+function chartToDataURL(id) {
+  const c = document.getElementById(id);
+  return c ? c.toDataURL('image/png') : null;
+}
+
+function getSortedResults() {
+  return [...results].sort((a, b) => a.sortDate - b.sortDate);
+}
+
+function setExportBusy(btnId, busy, label) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.disabled = busy;
+  btn.innerHTML = busy
+    ? `<span class="export-spinner"></span> Generating…`
+    : label;
+}
+
+// ── Excel Export ──────────────────────────────────────────────────────────────
+function exportExcel() {
+  if (!results.length) return;
+  setExportBusy('btn-excel', true, '📊 Excel');
+
+  try {
+    const sorted = getSortedResults();
+    const wb = XLSX.utils.book_new();
+
+    // ── Sheet 1: Period Comparison Table
+    const compHeaders = ['Metric', ...sorted.map(d => d.label)];
+    const compMetrics = [
+      { label: 'Avg Wait Time (sec)',  fn: d => +(d.summary.avgWaitSec||0).toFixed(1) },
+      { label: 'Avg Turnaround (sec)', fn: d => +(d.summary.avgTurnSec||0).toFixed(1) },
+      { label: 'Total Calls',          fn: d => d.summary.totalCalls||0 },
+      { label: 'Answer Rate %',        fn: d => +(d.rates.answerRate||0).toFixed(2) },
+      { label: 'Abandon Rate %',       fn: d => +(d.rates.abandonRate||0).toFixed(2) },
+      { label: 'Within SLA %',         fn: d => +(d.rates.withinSla||0).toFixed(2) },
+      { label: 'Over 450s %',          fn: d => +(d.rates.over450Pct||0).toFixed(2) },
+    ];
+    const compRows = [compHeaders, ...compMetrics.map(m => [m.label, ...sorted.map(m.fn)])];
+    const ws1 = XLSX.utils.aoa_to_sheet(compRows);
+    ws1['!cols'] = [{ wch: 24 }, ...sorted.map(() => ({ wch: 18 }))];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Period Comparison');
+
+    // ── Sheet 2: Volume – Total Calls per Period (chart data)
+    const volHeaders = ['Period', 'Total Calls', 'Answered Calls', 'Abandoned Calls'];
+    const volRows = [volHeaders, ...sorted.map(d => [
+      d.label,
+      d.summary.totalCalls||0,
+      d.summary.answeredCalls||0,
+      d.summary.abandonedCalls||0,
+    ])];
+    const ws2 = XLSX.utils.aoa_to_sheet(volRows);
+    ws2['!cols'] = [{ wch: 20 }, { wch: 15 }, { wch: 18 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, ws2, 'Volume – Calls per Period');
+
+    // ── Sheet 3: Trend Data (chart source values)
+    const trendHeaders = ['Period', 'Avg Wait (sec)', 'Avg Turnaround (sec)', 'Abandon Rate %', 'Within SLA %', 'Total Calls'];
+    const trendRows = [trendHeaders, ...sorted.map(d => [
+      d.label,
+      +(d.summary.avgWaitSec||0).toFixed(1),
+      +(d.summary.avgTurnSec||0).toFixed(1),
+      +(d.rates.abandonRate||0).toFixed(2),
+      +(d.rates.withinSla||0).toFixed(2),
+      d.summary.totalCalls||0,
+    ])];
+    const ws3 = XLSX.utils.aoa_to_sheet(trendRows);
+    ws3['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, ws3, 'Trend Data');
+
+    // ── Sheet 4: Per-Period Breakdown
+    const brkHeaders = ['Period', 'Source File', 'Total Calls', 'Avg Wait (sec)', 'Avg Turnaround (sec)', 'Answer Rate %', 'Abandon Rate %', 'Within SLA %', 'Anomalies'];
+    const { anomalyMap } = detectAnomalies(sorted);
+    const brkRows = [brkHeaders, ...sorted.map((d, i) => {
+      const anoms = (anomalyMap[i]||[]).map(a => a.label).join(', ') || 'None';
+      return [
+        d.label, d.sourceFile,
+        d.summary.totalCalls||0,
+        +(d.summary.avgWaitSec||0).toFixed(1),
+        +(d.summary.avgTurnSec||0).toFixed(1),
+        +(d.rates.answerRate||0).toFixed(2),
+        +(d.rates.abandonRate||0).toFixed(2),
+        +(d.rates.withinSla||0).toFixed(2),
+        anoms,
+      ];
+    })];
+    const ws4 = XLSX.utils.aoa_to_sheet(brkRows);
+    ws4['!cols'] = [{ wch: 18 }, { wch: 28 }, { wch: 14 }, { wch: 18 }, { wch: 22 }, { wch: 15 }, { wch: 15 }, { wch: 14 }, { wch: 30 }];
+    XLSX.utils.book_append_sheet(wb, ws4, 'Per-Period Breakdown');
+
+    XLSX.writeFile(wb, 'queue-comparison-report.xlsx');
+  } catch(e) {
+    alert('Excel export failed: ' + e.message);
+  } finally {
+    setExportBusy('btn-excel', false, '📊 Excel');
+  }
+}
+
+// ── Word Export ───────────────────────────────────────────────────────────────
+function exportWord() {
+  if (!results.length) return;
+  setExportBusy('btn-word', true, '📄 Word');
+
+  setTimeout(() => {
+    try {
+      const sorted = getSortedResults();
+      const { anomalyMap } = detectAnomalies(sorted);
+      const now = new Date().toLocaleString();
+
+      // Grab chart images as base64
+      const chartImgs = {
+        wait:       chartToDataURL('chart-wait'),
+        turnaround: chartToDataURL('chart-turnaround'),
+        abandon:    chartToDataURL('chart-abandon'),
+        sla:        chartToDataURL('chart-sla'),
+        calls:      chartToDataURL('chart-calls'),
+      };
+
+      const imgTag = (src, w='100%') => src
+        ? `<img src="${src}" style="width:${w};max-width:700px;margin:8px 0;" />`
+        : '<p><em>Chart not available</em></p>';
+
+      // Comparison table rows
+      const compMetrics = [
+        { label: 'Avg Wait Time',  fmt: d => formatSeconds(d.summary.avgWaitSec) },
+        { label: 'Avg Turnaround', fmt: d => formatSeconds(d.summary.avgTurnSec) },
+        { label: 'Total Calls',    fmt: d => formatNum(d.summary.totalCalls) },
+        { label: 'Answer Rate',    fmt: d => formatPct(d.rates.answerRate) },
+        { label: 'Abandon Rate',   fmt: d => formatPct(d.rates.abandonRate) },
+        { label: 'Within SLA %',   fmt: d => formatPct(d.rates.withinSla) },
+        { label: 'Over 450s %',    fmt: d => formatPct(d.rates.over450Pct) },
+      ];
+
+      const compTableRows = compMetrics.map(m =>
+        `<tr>
+          <td style="font-weight:bold;padding:6px 10px;border:1px solid #ccc;background:#f9f6f2">${m.label}</td>
+          ${sorted.map(d => `<td style="padding:6px 10px;border:1px solid #ccc;text-align:center">${m.fmt(d)}</td>`).join('')}
+        </tr>`
+      ).join('');
+
+      // Per-period breakdown rows
+      const periodRows = sorted.map((d, i) => {
+        const anoms = (anomalyMap[i]||[]);
+        const anomHtml = anoms.length
+          ? `<p style="color:#ba2d0b;font-size:12px">⚠ Anomalies: ${anoms.map(a=>a.label).join(', ')}</p>`
+          : `<p style="color:#1c7c54;font-size:12px">✓ Normal</p>`;
+        return `
+          <tr style="background:#fffdf9">
+            <td style="padding:10px 12px;border:1px solid #ccc;font-weight:bold;vertical-align:top">
+              ${d.label}<br/>
+              <span style="font-size:11px;color:#5f687a">${d.sourceFile}</span>
+              ${anomHtml}
+            </td>
+            <td style="padding:10px 12px;border:1px solid #ccc;text-align:center;vertical-align:top">${formatNum(d.summary.totalCalls)}</td>
+            <td style="padding:10px 12px;border:1px solid #ccc;text-align:center;vertical-align:top">${formatSeconds(d.summary.avgWaitSec)}</td>
+            <td style="padding:10px 12px;border:1px solid #ccc;text-align:center;vertical-align:top">${formatPct(d.rates.abandonRate)}</td>
+            <td style="padding:10px 12px;border:1px solid #ccc;text-align:center;vertical-align:top">${formatPct(d.rates.withinSla)}</td>
+          </tr>`;
+      }).join('');
+
+      const html = `
+<html xmlns:o='urn:schemas-microsoft-com:office:office'
+      xmlns:w='urn:schemas-microsoft-com:office:word'
+      xmlns='http://www.w3.org/TR/REC-html40'>
+<head>
+  <meta charset="utf-8"/>
+  <title>Queue Comparison Report</title>
+  <style>
+    body { font-family: Calibri, Arial, sans-serif; font-size: 13px; color: #1e2433; margin: 40px; }
+    h1 { font-size: 24px; color: #a63400; margin-bottom: 4px; }
+    h2 { font-size: 17px; color: #1e2433; margin-top: 30px; margin-bottom: 10px; border-bottom: 2px solid #d45113; padding-bottom: 4px; }
+    h3 { font-size: 14px; color: #5f687a; margin-bottom: 6px; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
+    thead th { background: #d45113; color: #fff; padding: 8px 10px; text-align: center; border: 1px solid #b03e0e; font-size: 12px; }
+    .meta { color: #5f687a; font-size: 12px; margin-bottom: 30px; }
+    .page-break { page-break-before: always; }
+  </style>
+</head>
+<body>
+  <h1>Queue Comparison &amp; Anomaly Detector</h1>
+  <p class="meta">Report generated: ${now} &nbsp;|&nbsp; Periods analysed: ${sorted.length}</p>
+
+  <h2>1. Trend Analysis — Charts</h2>
+  <h3>Waiting Time Trend (seconds)</h3>
+  ${imgTag(chartImgs.wait, '48%')}
+  <h3>Avg Turnaround Trend (seconds)</h3>
+  ${imgTag(chartImgs.turnaround, '48%')}
+  <h3>Abandonment Rate Trend (%)</h3>
+  ${imgTag(chartImgs.abandon, '48%')}
+  <h3>Answered Within SLA (%)</h3>
+  ${imgTag(chartImgs.sla, '48%')}
+
+  <h2>2. Volume — Total Calls per Period</h2>
+  ${imgTag(chartImgs.calls, '90%')}
+
+  <h2>3. Period Comparison Table</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="text-align:left">Metric</th>
+        ${sorted.map(d => `<th>${d.label}</th>`).join('')}
+      </tr>
+    </thead>
+    <tbody>${compTableRows}</tbody>
+  </table>
+
+  <h2>4. Per-Period Breakdown</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="text-align:left">Period</th>
+        <th>Total Calls</th>
+        <th>Avg Wait</th>
+        <th>Abandon Rate</th>
+        <th>Within SLA</th>
+      </tr>
+    </thead>
+    <tbody>${periodRows}</tbody>
+  </table>
+</body>
+</html>`;
+
+      const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href     = url;
+      a.download = 'queue-comparison-report.doc';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch(e) {
+      alert('Word export failed: ' + e.message);
+    } finally {
+      setExportBusy('btn-word', false, '📄 Word');
+    }
+  }, 50);
+}
+
+// ── PDF Export ────────────────────────────────────────────────────────────────
+async function exportPDF() {
+  if (!results.length) return;
+  setExportBusy('btn-pdf', true, '📑 PDF');
+
+  try {
+    const { jsPDF } = window.jspdf;
+    const sorted = getSortedResults();
+    const { anomalyMap } = detectAnomalies(sorted);
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pageW = 210, pageH = 297, margin = 14, contentW = pageW - margin * 2;
+    let y = 18;
+
+    // ── Helpers
+    const newPage = () => { doc.addPage(); y = 18; };
+    const checkY  = (need) => { if (y + need > pageH - 14) newPage(); };
+
+    const sectionTitle = (title, num) => {
+      checkY(14);
+      doc.setFillColor(212, 81, 19);
+      doc.roundedRect(margin, y - 5, contentW, 10, 2, 2, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(255, 255, 255);
+      doc.text(`${num}. ${title}`, margin + 4, y + 1.5);
+      doc.setTextColor(30, 36, 51);
+      y += 12;
+    };
+
+    const addChartImage = (canvasId, label, w, h) => {
+      const img = chartToDataURL(canvasId);
+      if (!img) return;
+      checkY(h + 8);
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(9);
+      doc.setTextColor(95, 104, 122);
+      doc.text(label, margin, y);
+      y += 4;
+      doc.addImage(img, 'PNG', margin, y, w, h);
+      y += h + 6;
+    };
+
+    // ── Cover / Title
+    doc.setFillColor(242, 239, 232);
+    doc.rect(0, 0, pageW, pageH, 'F');
+    doc.setFillColor(212, 81, 19);
+    doc.rect(0, 0, pageW, 36, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(255, 255, 255);
+    doc.text('Queue Comparison & Anomaly Detector', margin, 16);
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Period-over-period trends, KPI comparison, and anomaly flagging', margin, 25);
+    doc.text(`Generated: ${new Date().toLocaleString()}  |  Periods: ${sorted.length}`, margin, 32);
+    doc.setTextColor(30, 36, 51);
+    y = 48;
+
+    // ── Section 1: Trend Charts (2×2 grid)
+    sectionTitle('Trend Analysis — Charts', '1');
+
+    const chartHalf = contentW / 2 - 3;
+    const chartH = 45;
+
+    // Row 1
+    const waitImg  = chartToDataURL('chart-wait');
+    const turnImg  = chartToDataURL('chart-turnaround');
+    checkY(chartH + 10);
+    if (waitImg) {
+      doc.setFont('helvetica','italic'); doc.setFontSize(8); doc.setTextColor(95,104,122);
+      doc.text('Waiting Time Trend (sec)', margin, y);
+      doc.addImage(waitImg, 'PNG', margin, y+3, chartHalf, chartH);
+    }
+    if (turnImg) {
+      doc.setFont('helvetica','italic'); doc.setFontSize(8); doc.setTextColor(95,104,122);
+      doc.text('Avg Turnaround Trend (sec)', margin + chartHalf + 6, y);
+      doc.addImage(turnImg, 'PNG', margin + chartHalf + 6, y+3, chartHalf, chartH);
+    }
+    y += chartH + 10;
+
+    // Row 2
+    const abanImg = chartToDataURL('chart-abandon');
+    const slaImg  = chartToDataURL('chart-sla');
+    checkY(chartH + 10);
+    if (abanImg) {
+      doc.setFont('helvetica','italic'); doc.setFontSize(8); doc.setTextColor(95,104,122);
+      doc.text('Abandonment Rate (%)', margin, y);
+      doc.addImage(abanImg, 'PNG', margin, y+3, chartHalf, chartH);
+    }
+    if (slaImg) {
+      doc.setFont('helvetica','italic'); doc.setFontSize(8); doc.setTextColor(95,104,122);
+      doc.text('Answered Within SLA (%)', margin + chartHalf + 6, y);
+      doc.addImage(slaImg, 'PNG', margin + chartHalf + 6, y+3, chartHalf, chartH);
+    }
+    y += chartH + 10;
+
+    // ── Section 2: Volume – Total Calls per Period
+    sectionTitle('Volume — Total Calls per Period', '2');
+    addChartImage('chart-calls', 'Total Calls per Period (line chart)', contentW, 48);
+
+    // ── Section 3: Period Comparison Table
+    sectionTitle('Period Comparison Table', '3');
+
+    const compMetrics = [
+      { label: 'Avg Wait Time',  vals: sorted.map(d => formatSeconds(d.summary.avgWaitSec)) },
+      { label: 'Avg Turnaround', vals: sorted.map(d => formatSeconds(d.summary.avgTurnSec)) },
+      { label: 'Total Calls',    vals: sorted.map(d => formatNum(d.summary.totalCalls)) },
+      { label: 'Answer Rate',    vals: sorted.map(d => formatPct(d.rates.answerRate)) },
+      { label: 'Abandon Rate',   vals: sorted.map(d => formatPct(d.rates.abandonRate)) },
+      { label: 'Within SLA %',   vals: sorted.map(d => formatPct(d.rates.withinSla)) },
+      { label: 'Over 450s %',    vals: sorted.map(d => formatPct(d.rates.over450Pct)) },
+    ];
+
+    const colW   = Math.min(30, (contentW - 44) / sorted.length);
+    const rowH   = 7;
+    const labelW = 44;
+
+    // Header row
+    checkY(rowH + 2);
+    doc.setFillColor(30, 36, 51);
+    doc.rect(margin, y, contentW, rowH, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(255, 255, 255);
+    doc.text('Metric', margin + 2, y + 5);
+    sorted.forEach((d, i) => {
+      doc.text(d.label, margin + labelW + i * colW + colW/2, y + 5, { align: 'center', maxWidth: colW - 2 });
+    });
+    y += rowH;
+
+    // Data rows
+    compMetrics.forEach((m, mi) => {
+      checkY(rowH);
+      doc.setFillColor(mi % 2 === 0 ? 250 : 245, mi % 2 === 0 ? 248 : 246, mi % 2 === 0 ? 244 : 241);
+      doc.rect(margin, y, contentW, rowH, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(30, 36, 51);
+      doc.text(m.label, margin + 2, y + 5);
+      doc.setFont('helvetica', 'normal');
+      m.vals.forEach((v, i) => {
+        doc.text(String(v), margin + labelW + i * colW + colW/2, y + 5, { align: 'center' });
+      });
+      y += rowH;
+    });
+
+    // Border around table
+    doc.setDrawColor(200, 195, 185);
+    doc.rect(margin, y - rowH * compMetrics.length - rowH, contentW, rowH * (compMetrics.length + 1));
+    y += 10;
+
+    // ── Section 4: Per-Period Breakdown
+    sectionTitle('Per-Period Breakdown', '4');
+
+    sorted.forEach((d, i) => {
+      const anoms = (anomalyMap[i]||[]);
+      const anomText = anoms.length
+        ? `⚠ ${anoms.map(a => a.label).join(', ')}`
+        : '✓ Normal';
+      const anomColor = anoms.length ? [186, 45, 11] : [28, 124, 84];
+
+      checkY(28);
+
+      // Period card background
+      doc.setFillColor(255, 253, 249);
+      doc.roundedRect(margin, y, contentW, 24, 3, 3, 'F');
+      doc.setDrawColor(220, 215, 205);
+      doc.roundedRect(margin, y, contentW, 24, 3, 3, 'S');
+
+      // Accent left bar
+      doc.setFillColor(212, 81, 19);
+      doc.roundedRect(margin, y, 4, 24, 2, 2, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(30, 36, 51);
+      doc.text(d.label, margin + 8, y + 7);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(95, 104, 122);
+      doc.text(d.sourceFile, margin + 8, y + 13);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(...anomColor);
+      doc.text(anomText, margin + 8, y + 19);
+
+      // KPIs on the right
+      const kpis = [
+        { lbl: 'Calls',   val: formatNum(d.summary.totalCalls) },
+        { lbl: 'Wait',    val: formatSeconds(d.summary.avgWaitSec) },
+        { lbl: 'Abandon', val: formatPct(d.rates.abandonRate) },
+        { lbl: 'SLA',     val: formatPct(d.rates.withinSla) },
+      ];
+      const kpiX = margin + contentW - kpis.length * 28 - 2;
+      kpis.forEach((k, ki) => {
+        const kx = kpiX + ki * 28;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(95, 104, 122);
+        doc.text(k.lbl, kx + 10, y + 8, { align: 'center' });
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(30, 36, 51);
+        doc.text(k.val, kx + 10, y + 16, { align: 'center' });
+      });
+
+      y += 28;
+    });
+
+    // ── Footer on each page
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(150, 145, 135);
+      doc.text(`Queue Comparison & Anomaly Detector  —  Page ${p} of ${totalPages}`, pageW/2, pageH - 8, { align: 'center' });
+    }
+
+    doc.save('queue-comparison-report.pdf');
+  } catch(e) {
+    alert('PDF export failed: ' + e.message);
+    console.error(e);
+  } finally {
+    setExportBusy('btn-pdf', false, '📑 PDF');
+  }
+}
+</script>
+</body>
+</html>
